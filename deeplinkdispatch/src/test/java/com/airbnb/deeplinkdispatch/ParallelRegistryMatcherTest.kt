@@ -105,6 +105,27 @@ class ParallelRegistryMatcherTest {
         }
     }
 
+    @Test
+    fun `delegate matches in parallel by default and passing null keeps matching sequential`() {
+        val default = BaseDeepLinkDelegate(registries)
+        val sequential = BaseDeepLinkDelegate(registries = registries, registryMatchExecutor = null)
+        listOf("airbnb://host/r0", "airbnb://host/r21", "airbnb://host/r39", "airbnb://unknown").forEach { uri ->
+            assertThat(default.findEntry(uri)?.deeplinkEntry).isEqualTo(sequential.findEntry(uri)?.deeplinkEntry)
+        }
+        // 40 registries with at least 16 per chunk is enough for two chunks.
+        assertThat(ParallelRegistryMatcher(registries, ParallelRegistryMatcher.DEFAULT_EXECUTOR).chunkCount).isGreaterThan(1)
+        assertThat(ParallelRegistryMatcher(registries.take(20), ParallelRegistryMatcher.DEFAULT_EXECUTOR).chunkCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `the default executor runs tasks on daemon threads`() {
+        val thread = java.util.concurrent.CompletableFuture<Thread>()
+        ParallelRegistryMatcher.DEFAULT_EXECUTOR.execute { thread.complete(Thread.currentThread()) }
+        val worker = thread.get(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertThat(worker.isDaemon).isTrue
+        assertThat(worker.name).startsWith("DeepLinkDispatch-match-")
+    }
+
     private class CountingExecutor(
         private val delegate: Executor,
     ) : Executor {

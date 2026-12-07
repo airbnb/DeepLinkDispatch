@@ -3,7 +3,11 @@ package com.airbnb.deeplinkdispatch
 import androidx.annotation.VisibleForTesting
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -99,5 +103,35 @@ internal class ParallelRegistryMatcher
              * registries to be worth handing to another thread.
              */
             const val MIN_REGISTRIES_PER_CHUNK = 16
+
+            private const val SHARED_POOL_KEEP_ALIVE_SECONDS = 60L
+
+            /**
+             * Executor [BaseDeepLinkDelegate] uses when the app doesn't pass its own. It hands tasks to
+             * one pool shared by every delegate in the process. The pool is only created the first
+             * time a delegate has enough registries to match in parallel, and its threads exit after
+             * a minute without work, so apps with few registries never start a thread.
+             */
+            val DEFAULT_EXECUTOR: Executor = Executor { command -> sharedPool.execute(command) }
+
+            // The caller matches a chunk itself, so one thread per remaining core is enough.
+            private val sharedPool: ThreadPoolExecutor by lazy {
+                val threads = (Runtime.getRuntime().availableProcessors() - 1).coerceAtLeast(1)
+                ThreadPoolExecutor(
+                    threads,
+                    threads,
+                    SHARED_POOL_KEEP_ALIVE_SECONDS,
+                    TimeUnit.SECONDS,
+                    LinkedBlockingQueue(),
+                    MatchThreadFactory(),
+                ).apply { allowCoreThreadTimeOut(true) }
+            }
+        }
+
+        private class MatchThreadFactory : ThreadFactory {
+            private val count = AtomicInteger(0)
+
+            override fun newThread(runnable: Runnable): Thread =
+                Thread(runnable, "DeepLinkDispatch-match-${count.incrementAndGet()}").apply { isDaemon = true }
         }
     }

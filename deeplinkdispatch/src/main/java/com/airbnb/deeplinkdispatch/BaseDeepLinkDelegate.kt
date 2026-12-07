@@ -31,18 +31,20 @@ open class BaseDeepLinkDelegate
         private val typeConversionErrorNullable: (DeepLinkUri, Type, String) -> Int? = { _, _, _: String -> null },
         private val typeConversionErrorNonNullable: (DeepLinkUri, Type, String) -> Int = { _, _, _: String -> 0 },
         /**
-         * Optional executor used to match an incoming URI against the [registries] in parallel.
+         * Executor used to match an incoming URI against the [registries] in parallel.
          *
-         * When this is null (the default) every registry is matched one after another on the calling
-         * thread. When it is set and there are enough registries, the registries are split into
-         * chunks and matched concurrently. The calling thread takes part in the work and never waits
-         * on a chunk that no other thread has started, so passing an executor whose threads may
-         * themselves call [findEntry] cannot deadlock.
+         * By default DeepLinkDispatch uses a small pool it shares across the process, created the
+         * first time it is needed. With enough registries (one per module that declares deep links)
+         * they are split into chunks and matched concurrently; with few registries matching stays on
+         * the calling thread and no thread is started. The calling thread takes part in the work and
+         * never waits on a chunk that no other thread has started, so a busy executor, or one whose
+         * threads themselves call [findEntry], cannot deadlock or stall matching.
          *
-         * Matching a single registry is cheap, so only pass an executor if profiling shows that
-         * matching all registries takes long enough to be worth the thread hand-off.
+         * Pass an executor the app already keeps warm, such as
+         * `Dispatchers.Default.asExecutor()`, to reuse its threads, or pass null to match every
+         * registry one after another on the calling thread.
          */
-        registryMatchExecutor: Executor? = null,
+        registryMatchExecutor: Executor? = ParallelRegistryMatcher.DEFAULT_EXECUTOR,
     ) {
         private val registryMatcher = ParallelRegistryMatcher(registries, registryMatchExecutor)
 
