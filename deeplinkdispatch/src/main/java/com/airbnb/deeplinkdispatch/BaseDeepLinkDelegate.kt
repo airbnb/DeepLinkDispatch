@@ -19,6 +19,7 @@ import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.ParameterizedType
 import java.lang.reflect.Type
+import java.util.concurrent.Executor
 
 open class BaseDeepLinkDelegate
     @JvmOverloads
@@ -29,7 +30,22 @@ open class BaseDeepLinkDelegate
         private val errorHandler: ErrorHandler? = null,
         private val typeConversionErrorNullable: (DeepLinkUri, Type, String) -> Int? = { _, _, _: String -> null },
         private val typeConversionErrorNonNullable: (DeepLinkUri, Type, String) -> Int = { _, _, _: String -> 0 },
+        /**
+         * Optional executor used to match an incoming URI against the [registries] in parallel.
+         *
+         * When this is null (the default) every registry is matched one after another on the calling
+         * thread. When it is set and there are enough registries, the registries are split into
+         * chunks and matched concurrently. The calling thread takes part in the work and never waits
+         * on a chunk that no other thread has started, so passing an executor whose threads may
+         * themselves call [findEntry] cannot deadlock.
+         *
+         * Matching a single registry is cheap, so only pass an executor if profiling shows that
+         * matching all registries takes long enough to be worth the thread hand-off.
+         */
+        registryMatchExecutor: Executor? = null,
     ) {
+        private val registryMatcher = ParallelRegistryMatcher(registries, registryMatchExecutor)
+
         /**
          *
          * Mapping of values for DLD to substitute for annotation-declared configurablePathSegments.
@@ -648,8 +664,7 @@ open class BaseDeepLinkDelegate
          */
         fun findEntry(uriString: String): DeepLinkMatchResult? {
             val uri = DeepLinkUri.parse(uriString)
-            val entryIdxMatches =
-                registries.mapNotNull { it.idxMatch(uri, configurablePathSegmentReplacements) }
+            val entryIdxMatches = registryMatcher.matchAll(uri, configurablePathSegmentReplacements)
             return when (entryIdxMatches.size) {
                 // Found no match
                 0 -> {
