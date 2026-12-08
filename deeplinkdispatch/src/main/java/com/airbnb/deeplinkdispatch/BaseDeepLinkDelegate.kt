@@ -40,9 +40,10 @@ open class BaseDeepLinkDelegate
          * never waits on a chunk that no other thread has started, so a busy executor, or one whose
          * threads themselves call [findEntry], cannot deadlock or stall matching.
          *
-         * Pass an executor the app already keeps warm, such as
-         * `Dispatchers.Default.asExecutor()`, to reuse its threads, or pass null to match every
-         * registry one after another on the calling thread.
+         * If the app uses coroutines, we recommend passing `Dispatchers.Default.asExecutor()`. Its
+         * threads are usually already running, so matching on them is noticeably faster than on the
+         * default pool, whose threads first have to wake up. Any other executor the app keeps warm
+         * works too. Pass null to match every registry one after another on the calling thread.
          */
         registryMatchExecutor: Executor? = ParallelRegistryMatcher.DEFAULT_EXECUTOR,
     ) {
