@@ -158,7 +158,8 @@ class ManifestGenerationPlugin: Plugin<Project> {
             // Wire KSP -> relocate only when the KSP plugin is applied. KSP registers its
             // variant-specific tasks lazily, possibly after this block runs, so the task is looked
             // up by name when the task graph is built. Checking `tasks.names` keeps a missing KSP
-            // task a no-op without realizing every task in the project, as `tasks.matching` would.
+            // task a no-op without realizing every task in the project, as resolving
+            // `tasks.matching` as a dependency would.
             project.pluginManager.withPlugin("com.google.devtools.ksp") {
                 relocateManifestTask.configure {
                     dependsOn(kspTaskIfRegistered)

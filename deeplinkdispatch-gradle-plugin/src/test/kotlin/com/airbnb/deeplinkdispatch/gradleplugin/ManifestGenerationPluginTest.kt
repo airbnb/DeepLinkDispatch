@@ -321,13 +321,65 @@ class ManifestGenerationPluginTest {
 
         val result = GradleRunner.create()
             .withProjectDir(testProjectDir.root)
-            .withArguments("relocateDeepLinkManifestDebug", "--dry-run", "--stacktrace")
+            .withArguments(
+                "relocateDeepLinkManifestDebug",
+                "relocateDeepLinkAssetsDebug",
+                "debugUnitTestGenerateManifestIntentFiltersForDeepLinkDispatch",
+                "--dry-run",
+                "--stacktrace"
+            )
             .withPluginClasspath()
             .build()
 
         assertThat(result.output).contains(":kspDebugKotlin SKIPPED")
         assertThat(result.output).contains(":relocateDeepLinkManifestDebug SKIPPED")
+        assertThat(result.output).contains(":relocateDeepLinkAssetsDebug SKIPPED")
+        assertThat(result.output).contains(":debugUnitTestGenerateManifestIntentFiltersForDeepLinkDispatch SKIPPED")
         assertThat(result.output).doesNotContain("unrelatedTask was realized")
+    }
+
+    @Test
+    fun `relocate task builds when KSP is applied but has no task for the variant`() {
+        // Without Kotlin, KSP registers no kspDebugKotlin task.
+        testProjectDir.newFile("gradle.properties").writeText("android.builtInKotlin=false\n")
+        buildFile.writeText("""
+            plugins {
+                id 'com.android.library'
+                id 'com.google.devtools.ksp'
+                id 'com.airbnb.deeplinkdispatch.manifest-generation'
+            }
+
+            android {
+                namespace 'com.test.library'
+                compileSdk {
+                    version = release(${System.getProperty("test.compileSdk")}) {
+                        it.minorApiLevel = ${System.getProperty("test.compileSdkMinor")}
+                    }
+                }
+                buildToolsVersion '${System.getProperty("test.buildTools")}'
+
+                defaultConfig {
+                    minSdk 21
+                }
+            }
+        """.trimIndent())
+
+        val result = GradleRunner.create()
+            .withProjectDir(testProjectDir.root)
+            .withArguments(
+                "relocateDeepLinkManifestDebug",
+                "relocateDeepLinkAssetsDebug",
+                "debugUnitTestGenerateManifestIntentFiltersForDeepLinkDispatch",
+                "--dry-run",
+                "--stacktrace"
+            )
+            .withPluginClasspath()
+            .build()
+
+        assertThat(result.output).doesNotContain("kspDebugKotlin")
+        assertThat(result.output).contains(":relocateDeepLinkManifestDebug SKIPPED")
+        assertThat(result.output).contains(":relocateDeepLinkAssetsDebug SKIPPED")
+        assertThat(result.output).contains(":debugUnitTestGenerateManifestIntentFiltersForDeepLinkDispatch SKIPPED")
     }
 
     @Test
