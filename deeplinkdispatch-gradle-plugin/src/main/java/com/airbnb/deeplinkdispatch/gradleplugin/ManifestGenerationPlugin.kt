@@ -84,6 +84,10 @@ class ManifestGenerationPlugin: Plugin<Project> {
             val variantName = variant.name
             val variantCapitalized = variantName.replaceFirstChar { it.uppercase() }
             val kspTaskName = "ksp${variantCapitalized}Kotlin"
+            // KSP may register its task after this block runs, or not at all for this variant, so
+            // the task is looked up by name when the task graph is built. Resolving a
+            // `tasks.matching` or `tasks.named` filter as a dependency would realize every task in
+            // the project.
             val kspTaskIfRegistered = Callable { kspTaskName.takeIf { it in project.tasks.names } }
 
             // Build-dir-relative paths (all centralized in ManifestGeneration)
@@ -120,6 +124,7 @@ class ManifestGenerationPlugin: Plugin<Project> {
             ) {
                 kspManifestFile.set(project.layout.buildDirectory.file(kspGeneratedManifestPath))
                 safeManifestFile.set(project.layout.buildDirectory.file(safeManifestPath))
+                dependsOn(kspTaskIfRegistered)
                 group = "deeplinkdispatch"
                 description = "Moves DeepLinkDispatch manifest from KSP resources to safe location for $variantName"
             }
@@ -130,6 +135,7 @@ class ManifestGenerationPlugin: Plugin<Project> {
             ) {
                 kspAssetsDir.set(project.layout.buildDirectory.dir(kspGeneratedAssetsPath))
                 safeAssetsDir.set(project.layout.buildDirectory.dir(safeAssetsPath))
+                dependsOn(kspTaskIfRegistered)
                 group = "deeplinkdispatch"
                 description = "Moves DeepLinkDispatch assets from KSP resources to safe location for $variantName"
             }
@@ -154,20 +160,6 @@ class ManifestGenerationPlugin: Plugin<Project> {
             // task providers so they can be wired lazily without `findByName`.
             manifestMergeTask.configure { dependsOn(relocateManifestTask) }
             mergeAssetsTask.configure { dependsOn(relocateAssetsTask) }
-
-            // Wire KSP -> relocate only when the KSP plugin is applied. KSP registers its
-            // variant-specific tasks lazily, possibly after this block runs, so the task is looked
-            // up by name when the task graph is built. Checking `tasks.names` keeps a missing KSP
-            // task a no-op without realizing every task in the project, as resolving
-            // `tasks.matching` as a dependency would.
-            project.pluginManager.withPlugin("com.google.devtools.ksp") {
-                relocateManifestTask.configure {
-                    dependsOn(kspTaskIfRegistered)
-                }
-                relocateAssetsTask.configure {
-                    dependsOn(kspTaskIfRegistered)
-                }
-            }
 
             // Make the library's Java-resource and jar-bundling tasks run after our relocate
             // tasks so the KSP-generated files aren't copied into the AAR as Java resources.
@@ -204,11 +196,6 @@ class ManifestGenerationPlugin: Plugin<Project> {
                     .toTransform(SingleArtifact.MERGED_MANIFEST)
 
                 hostTestManifestMergeTask.configure { dependsOn(relocateManifestTask) }
-                project.pluginManager.withPlugin("com.google.devtools.ksp") {
-                    hostTestManifestMergeTask.configure {
-                        dependsOn(kspTaskIfRegistered)
-                    }
-                }
             }
         }
     }
