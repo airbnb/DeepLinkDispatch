@@ -292,6 +292,97 @@ class ManifestGenerationPluginTest {
     }
 
     @Test
+    fun `each task that reads KSP output runs after KSP without realizing unrelated tasks`() {
+        buildFile.writeText("""
+            plugins {
+                id 'com.android.library'
+                id 'com.google.devtools.ksp'
+                id 'com.airbnb.deeplinkdispatch.manifest-generation'
+            }
+
+            android {
+                namespace 'com.test.library'
+                compileSdk {
+                    version = release(${System.getProperty("test.compileSdk")}) {
+                        it.minorApiLevel = ${System.getProperty("test.compileSdkMinor")}
+                    }
+                }
+                buildToolsVersion '${System.getProperty("test.buildTools")}'
+
+                defaultConfig {
+                    minSdk 21
+                }
+            }
+
+            tasks.register("unrelatedTask") {
+                println "unrelatedTask was realized"
+            }
+        """.trimIndent())
+
+        // Each task is requested on its own: in a shared graph, one task's KSP dependency would
+        // hide a missing one on another.
+        listOf(
+            "relocateDeepLinkManifestDebug",
+            "relocateDeepLinkAssetsDebug",
+            "debugUnitTestGenerateManifestIntentFiltersForDeepLinkDispatch",
+        ).forEach { taskName ->
+            val result = GradleRunner.create()
+                .withProjectDir(testProjectDir.root)
+                .withArguments(taskName, "--dry-run", "--stacktrace")
+                .withPluginClasspath()
+                .build()
+
+            assertThat(result.output)
+                .containsSubsequence(":kspDebugKotlin SKIPPED", ":$taskName SKIPPED")
+            assertThat(result.output).doesNotContain("unrelatedTask was realized")
+        }
+    }
+
+    @Test
+    fun `relocate task builds when KSP is applied but has no task for the variant`() {
+        // Without Kotlin, KSP registers no kspDebugKotlin task.
+        testProjectDir.newFile("gradle.properties").writeText("android.builtInKotlin=false\n")
+        buildFile.writeText("""
+            plugins {
+                id 'com.android.library'
+                id 'com.google.devtools.ksp'
+                id 'com.airbnb.deeplinkdispatch.manifest-generation'
+            }
+
+            android {
+                namespace 'com.test.library'
+                compileSdk {
+                    version = release(${System.getProperty("test.compileSdk")}) {
+                        it.minorApiLevel = ${System.getProperty("test.compileSdkMinor")}
+                    }
+                }
+                buildToolsVersion '${System.getProperty("test.buildTools")}'
+
+                defaultConfig {
+                    minSdk 21
+                }
+            }
+        """.trimIndent())
+
+        val result = GradleRunner.create()
+            .withProjectDir(testProjectDir.root)
+            .withArguments(
+                "relocateDeepLinkManifestDebug",
+                "relocateDeepLinkAssetsDebug",
+                "debugUnitTestGenerateManifestIntentFiltersForDeepLinkDispatch",
+                "--dry-run",
+                "--stacktrace"
+            )
+            .withPluginClasspath()
+            .build()
+
+        assertThat(result.output).doesNotContain("kspDebugKotlin")
+        assertThat(result.output).contains(":relocateDeepLinkManifestDebug SKIPPED")
+        assertThat(result.output).contains(":relocateDeepLinkAssetsDebug SKIPPED")
+        assertThat(result.output).contains(":debugUnitTestGenerateManifestIntentFiltersForDeepLinkDispatch SKIPPED")
+    }
+
+    @Test
     fun `manifest merge task is up-to-date on second run`() {
         buildFile.writeText("""
             plugins {
