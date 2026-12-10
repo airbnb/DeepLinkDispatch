@@ -292,7 +292,7 @@ class ManifestGenerationPluginTest {
     }
 
     @Test
-    fun `relocate task depends on KSP without realizing unrelated tasks`() {
+    fun `each task that reads KSP output runs after KSP without realizing unrelated tasks`() {
         buildFile.writeText("""
             plugins {
                 id 'com.android.library'
@@ -319,23 +319,23 @@ class ManifestGenerationPluginTest {
             }
         """.trimIndent())
 
-        val result = GradleRunner.create()
-            .withProjectDir(testProjectDir.root)
-            .withArguments(
-                "relocateDeepLinkManifestDebug",
-                "relocateDeepLinkAssetsDebug",
-                "debugUnitTestGenerateManifestIntentFiltersForDeepLinkDispatch",
-                "--dry-run",
-                "--stacktrace"
-            )
-            .withPluginClasspath()
-            .build()
+        // Each task is requested on its own: in a shared graph, one task's KSP dependency would
+        // hide a missing one on another.
+        listOf(
+            "relocateDeepLinkManifestDebug",
+            "relocateDeepLinkAssetsDebug",
+            "debugUnitTestGenerateManifestIntentFiltersForDeepLinkDispatch",
+        ).forEach { taskName ->
+            val result = GradleRunner.create()
+                .withProjectDir(testProjectDir.root)
+                .withArguments(taskName, "--dry-run", "--stacktrace")
+                .withPluginClasspath()
+                .build()
 
-        assertThat(result.output).contains(":kspDebugKotlin SKIPPED")
-        assertThat(result.output).contains(":relocateDeepLinkManifestDebug SKIPPED")
-        assertThat(result.output).contains(":relocateDeepLinkAssetsDebug SKIPPED")
-        assertThat(result.output).contains(":debugUnitTestGenerateManifestIntentFiltersForDeepLinkDispatch SKIPPED")
-        assertThat(result.output).doesNotContain("unrelatedTask was realized")
+            assertThat(result.output)
+                .containsSubsequence(":kspDebugKotlin SKIPPED", ":$taskName SKIPPED")
+            assertThat(result.output).doesNotContain("unrelatedTask was realized")
+        }
     }
 
     @Test
