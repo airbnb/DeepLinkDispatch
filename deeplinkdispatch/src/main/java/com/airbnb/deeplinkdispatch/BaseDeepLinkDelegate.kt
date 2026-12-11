@@ -19,6 +19,7 @@ import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.ParameterizedType
 import java.lang.reflect.Type
+import java.util.concurrent.Executor
 
 open class BaseDeepLinkDelegate
     @JvmOverloads
@@ -29,7 +30,25 @@ open class BaseDeepLinkDelegate
         private val errorHandler: ErrorHandler? = null,
         private val typeConversionErrorNullable: (DeepLinkUri, Type, String) -> Int? = { _, _, _: String -> null },
         private val typeConversionErrorNonNullable: (DeepLinkUri, Type, String) -> Int = { _, _, _: String -> 0 },
+        /**
+         * Executor used to match an incoming URI against the [registries] in parallel.
+         *
+         * By default DeepLinkDispatch uses a small pool it shares across the process, created the
+         * first time it is needed. With enough registries (one per module that declares deep links)
+         * they are split into chunks and matched concurrently; with few registries matching stays on
+         * the calling thread and no thread is started. The calling thread takes part in the work and
+         * never waits on a chunk that no other thread has started, so a busy executor, or one whose
+         * threads themselves call [findEntry], cannot deadlock or stall matching.
+         *
+         * If the app uses coroutines, we recommend passing `Dispatchers.Default.asExecutor()`. Its
+         * threads are usually already running, so matching on them is noticeably faster than on the
+         * default pool, whose threads first have to wake up. Any other executor the app keeps warm
+         * works too. Pass null to match every registry one after another on the calling thread.
+         */
+        registryMatchExecutor: Executor? = ParallelRegistryMatcher.DEFAULT_EXECUTOR,
     ) {
+        private val registryMatcher = ParallelRegistryMatcher(registries, registryMatchExecutor)
+
         /**
          *
          * Mapping of values for DLD to substitute for annotation-declared configurablePathSegments.
@@ -648,8 +667,7 @@ open class BaseDeepLinkDelegate
          */
         fun findEntry(uriString: String): DeepLinkMatchResult? {
             val uri = DeepLinkUri.parse(uriString)
-            val entryIdxMatches =
-                registries.mapNotNull { it.idxMatch(uri, configurablePathSegmentReplacements) }
+            val entryIdxMatches = registryMatcher.matchAll(uri, configurablePathSegmentReplacements)
             return when (entryIdxMatches.size) {
                 // Found no match
                 0 -> {
