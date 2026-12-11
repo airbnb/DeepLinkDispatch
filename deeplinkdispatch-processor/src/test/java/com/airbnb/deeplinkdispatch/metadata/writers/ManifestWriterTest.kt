@@ -1421,14 +1421,12 @@ class ManifestWriterTest {
                 <application>
                     <activity
                         android:name="com.example.TestActivity" android:exported="true">
-                        <intent-filter android:autoVerify="true">
-                            <action android:name="android.intent.action.VIEW" />
+                        <intent-filter>
+                            <action android:name="android.intent.action.SEND" />
                             <category android:name="android.intent.category.DEFAULT" />
-                            <category android:name="android.intent.category.BROWSABLE" />
                             <data android:scheme="https" />
                             <data android:host="example.com" />
-                            <data android:path="/verified1" />
-                            <data android:path="/verified2" />
+                            <data android:path="/send" />
                         </intent-filter>
                         <intent-filter>
                             <action android:name="android.intent.action.VIEW" />
@@ -1439,12 +1437,14 @@ class ManifestWriterTest {
                             <data android:path="/unverified1" />
                             <data android:path="/unverified2" />
                         </intent-filter>
-                        <intent-filter>
-                            <action android:name="android.intent.action.SEND" />
+                        <intent-filter android:autoVerify="true">
+                            <action android:name="android.intent.action.VIEW" />
                             <category android:name="android.intent.category.DEFAULT" />
+                            <category android:name="android.intent.category.BROWSABLE" />
                             <data android:scheme="https" />
                             <data android:host="example.com" />
-                            <data android:path="/send" />
+                            <data android:path="/verified1" />
+                            <data android:path="/verified2" />
                         </intent-filter>
                     </activity>
                 </application>
@@ -1510,10 +1510,10 @@ class ManifestWriterTest {
                             <category android:name="android.intent.category.BROWSABLE" />
                             <data android:scheme="https" />
                             <data android:host="airbnb.com" />
-                            <data android:host="www.airbnb.com" />
                             <data android:host="airbnb.fr" />
-                            <data android:host="www.airbnb.fr" />
                             <data android:host="airbnb.it" />
+                            <data android:host="www.airbnb.com" />
+                            <data android:host="www.airbnb.fr" />
                             <data android:path="/luxury/messages" />
                         </intent-filter>
                     </activity>
@@ -1623,8 +1623,6 @@ class ManifestWriterTest {
         val elements =
             listOf(
                 // ========== Activity 1: com.example.HomeActivity ==========
-                // Each unique path gets its own intent-filter
-                // URLs with the same path but different schemes/hosts are merged together
                 // Path: /home -> schemes: https, http; hosts: example.com, www.example.com
                 createActivityElement(
                     uri = "https://example.com/home",
@@ -1730,10 +1728,15 @@ class ManifestWriterTest {
 
         writer.write(processingEnv, printWriter, elements)
 
-        // Expected grouping based on Cartesian product rule:
-        // - HomeActivity /home: https can merge 2 hosts, but http://example.com is separate (3 URLs ≠ 2×2×1=4)
+        // The writer sorts the elements, then merges them greedily, so which URLs end up sharing an
+        // intent-filter follows the sorted order. Every intent-filter is a complete Cartesian product:
+        // - HomeActivity /home: the 3 URLs cannot all merge (3 URLs ≠ 2×2×1=4). http and https on
+        //   example.com merge (2×1×1=2); https://www.example.com/home merges with
+        //   https://www.example.com/main instead (1×1×2=2)
         // - HomeActivity /dashboard: https can merge 2 hosts, but http://legacy is separate (3 URLs ≠ 2×3×1=6)
         // - HomeActivity /main: https://www.example.com and myapp://home CANNOT merge (2 URLs ≠ 2×2×1=4)
+        // - ProfileActivity autoVerify: the 3 URLs cannot all merge (3 URLs ≠ 1×2×2=4). /profile and
+        //   /user/settings on example.com merge (1×1×2=2); www.example.com/profile is separate
         // - DeepLinkActivity /deep: all https with same scheme CAN merge (5 URLs = 1×5×1=5)
         // - deeplink://app/section1 and deeplink://app/section2 CAN merge (same scheme, same host, 2 paths: 1×1×2=2)
         val expected =
@@ -1742,32 +1745,47 @@ class ManifestWriterTest {
             <manifest xmlns:android="http://schemas.android.com/apk/res/android" >
                 <application>
                     <activity
+                        android:name="com.example.DeepLinkActivity" android:exported="true">
+                        <intent-filter>
+                            <action android:name="android.intent.action.VIEW" />
+                            <category android:name="android.intent.category.DEFAULT" />
+                            <category android:name="android.intent.category.BROWSABLE" />
+                            <data android:scheme="deeplink" />
+                            <data android:host="app" />
+                            <data android:path="/section1" />
+                            <data android:path="/section2" />
+                        </intent-filter>
+                        <intent-filter>
+                            <action android:name="android.intent.action.VIEW" />
+                            <category android:name="android.intent.category.DEFAULT" />
+                            <category android:name="android.intent.category.BROWSABLE" />
+                            <data android:scheme="deeplink" />
+                            <data android:host="nav" />
+                            <data android:path="/page" />
+                        </intent-filter>
+                        <intent-filter>
+                            <action android:name="android.intent.action.VIEW" />
+                            <category android:name="android.intent.category.DEFAULT" />
+                            <category android:name="android.intent.category.BROWSABLE" />
+                            <data android:scheme="https" />
+                            <data android:host="example.co.uk" />
+                            <data android:host="example.com" />
+                            <data android:host="example.net" />
+                            <data android:host="example.org" />
+                            <data android:host="other-domain.com" />
+                            <data android:path="/deep" />
+                        </intent-filter>
+                    </activity>
+                    <activity
                         android:name="com.example.HomeActivity" android:exported="true">
                         <intent-filter>
                             <action android:name="android.intent.action.VIEW" />
                             <category android:name="android.intent.category.DEFAULT" />
                             <category android:name="android.intent.category.BROWSABLE" />
-                            <data android:scheme="https" />
-                            <data android:host="example.com" />
-                            <data android:host="www.example.com" />
-                            <data android:path="/home" />
-                        </intent-filter>
-                        <intent-filter>
-                            <action android:name="android.intent.action.VIEW" />
-                            <category android:name="android.intent.category.DEFAULT" />
-                            <category android:name="android.intent.category.BROWSABLE" />
                             <data android:scheme="http" />
-                            <data android:host="example.com" />
-                            <data android:path="/home" />
-                        </intent-filter>
-                        <intent-filter>
-                            <action android:name="android.intent.action.VIEW" />
-                            <category android:name="android.intent.category.DEFAULT" />
-                            <category android:name="android.intent.category.BROWSABLE" />
                             <data android:scheme="https" />
                             <data android:host="example.com" />
-                            <data android:host="m.example.com" />
-                            <data android:path="/dashboard" />
+                            <data android:path="/home" />
                         </intent-filter>
                         <intent-filter>
                             <action android:name="android.intent.action.VIEW" />
@@ -1782,7 +1800,17 @@ class ManifestWriterTest {
                             <category android:name="android.intent.category.DEFAULT" />
                             <category android:name="android.intent.category.BROWSABLE" />
                             <data android:scheme="https" />
+                            <data android:host="example.com" />
+                            <data android:host="m.example.com" />
+                            <data android:path="/dashboard" />
+                        </intent-filter>
+                        <intent-filter>
+                            <action android:name="android.intent.action.VIEW" />
+                            <category android:name="android.intent.category.DEFAULT" />
+                            <category android:name="android.intent.category.BROWSABLE" />
+                            <data android:scheme="https" />
                             <data android:host="www.example.com" />
+                            <data android:path="/home" />
                             <data android:path="/main" />
                         </intent-filter>
                         <intent-filter>
@@ -1802,16 +1830,16 @@ class ManifestWriterTest {
                             <category android:name="android.intent.category.BROWSABLE" />
                             <data android:scheme="https" />
                             <data android:host="example.com" />
-                            <data android:host="www.example.com" />
                             <data android:path="/profile" />
+                            <data android:path="/user/settings" />
                         </intent-filter>
                         <intent-filter android:autoVerify="true">
                             <action android:name="android.intent.action.VIEW" />
                             <category android:name="android.intent.category.DEFAULT" />
                             <category android:name="android.intent.category.BROWSABLE" />
                             <data android:scheme="https" />
-                            <data android:host="example.com" />
-                            <data android:path="/user/settings" />
+                            <data android:host="www.example.com" />
+                            <data android:path="/profile" />
                         </intent-filter>
                         <intent-filter>
                             <action android:name="android.intent.action.VIEW" />
@@ -1828,38 +1856,6 @@ class ManifestWriterTest {
                             <data android:scheme="https" />
                             <data android:host="example.com" />
                             <data android:path="/share-profile" />
-                        </intent-filter>
-                    </activity>
-                    <activity
-                        android:name="com.example.DeepLinkActivity" android:exported="true">
-                        <intent-filter>
-                            <action android:name="android.intent.action.VIEW" />
-                            <category android:name="android.intent.category.DEFAULT" />
-                            <category android:name="android.intent.category.BROWSABLE" />
-                            <data android:scheme="https" />
-                            <data android:host="example.com" />
-                            <data android:host="example.org" />
-                            <data android:host="example.net" />
-                            <data android:host="example.co.uk" />
-                            <data android:host="other-domain.com" />
-                            <data android:path="/deep" />
-                        </intent-filter>
-                        <intent-filter>
-                            <action android:name="android.intent.action.VIEW" />
-                            <category android:name="android.intent.category.DEFAULT" />
-                            <category android:name="android.intent.category.BROWSABLE" />
-                            <data android:scheme="deeplink" />
-                            <data android:host="app" />
-                            <data android:path="/section1" />
-                            <data android:path="/section2" />
-                        </intent-filter>
-                        <intent-filter>
-                            <action android:name="android.intent.action.VIEW" />
-                            <category android:name="android.intent.category.DEFAULT" />
-                            <category android:name="android.intent.category.BROWSABLE" />
-                            <data android:scheme="deeplink" />
-                            <data android:host="nav" />
-                            <data android:path="/page" />
                         </intent-filter>
                     </activity>
                 </application>
@@ -1922,8 +1918,8 @@ class ManifestWriterTest {
                             <data android:scheme="http" />
                             <data android:scheme="https" />
                             <data android:host="example.com" />
-                            <data android:host="www.example.com" />
                             <data android:host="m.example.com" />
+                            <data android:host="www.example.com" />
                             <data android:path="/home" />
                         </intent-filter>
                         <intent-filter>
@@ -2182,6 +2178,45 @@ class ManifestWriterTest {
 
         // {https} × {example.com} × {/path1, /path2} = 2, actual = 2 (from expansion)
         assertThat(writer.canMerge(urls)).isTrue()
+    }
+
+    /**
+     * The processor finds elements in source file order, which can differ between two builds of the
+     * same sources. The generated manifest must be the same for every such order.
+     */
+    @Test
+    @OptIn(KotlinPoetJavaPoetPreview::class)
+    fun testManifestDoesNotDependOnElementDiscoveryOrder() {
+        val uris =
+            listOf(
+                "https://www.airbnb.com/checkout/addons/stay/{code}/{id}",
+                "https://www.airbnb.com/checkout/alteration/stay/{code}",
+                "https://www.airbnb.com/book/services/{id}",
+                "https://www.airbnb.com/book",
+                "airbnb://d/book",
+            )
+
+        fun manifestFor(order: List<String>): String {
+            val stringWriter = StringWriter()
+            ManifestWriter().write(
+                processingEnv,
+                PrintWriter(stringWriter),
+                order.map { createActivityElement(uri = it, activityClassFqn = "com.example.TestActivity") },
+            )
+            return stringWriter.toString()
+        }
+
+        fun <T> permutations(items: List<T>): List<List<T>> =
+            if (items.size <= 1) {
+                listOf(items)
+            } else {
+                items.flatMap { item -> permutations(items - item).map { listOf(item) + it } }
+            }
+
+        val manifests = permutations(uris).map(::manifestFor).toSet()
+
+        assertThat(manifests).hasSize(1)
+        assertThat(manifests.single()).contains("/checkout/addons/stay/..*/..*")
     }
 
     @OptIn(KotlinPoetJavaPoetPreview::class)
