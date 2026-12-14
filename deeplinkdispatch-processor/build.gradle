@@ -42,6 +42,23 @@ kotlin.compilerOptions {
   )
 }
 
+// kotlin-compile-testing (kctfork) 0.15+ is built for Java 17. The published processor stays on
+// the central bytecode target; only the tests are compiled for and resolved against Java 17.
+// Registered in afterEvaluate so it runs after the root project's central JVM target setup.
+afterEvaluate {
+  def testJvmTarget = 17
+  tasks.named('compileTestKotlin') {
+    compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.@Companion.fromTarget(testJvmTarget.toString())
+  }
+  tasks.named('compileTestJava') {
+    sourceCompatibility = testJvmTarget.toString()
+    targetCompatibility = testJvmTarget.toString()
+  }
+  [configurations.testCompileClasspath, configurations.testRuntimeClasspath].each {
+    it.attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, testJvmTarget)
+  }
+}
+
 test {
   jvmArgs '--add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED'
   jvmArgs '--add-opens=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED'
