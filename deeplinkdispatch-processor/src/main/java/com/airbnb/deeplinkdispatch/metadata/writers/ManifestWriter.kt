@@ -34,6 +34,7 @@ internal class ManifestWriter : Writer {
             println("<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" >")
             println("    <application>")
             elements
+                .sortedForManifest()
                 .filter { it.activityClassFqn != null }
                 .groupBy { it.activityClassFqn }
                 .forEach { activityClassFqn, activityElements ->
@@ -275,3 +276,19 @@ private data class UrlValues(
     val hostValues: Set<String>,
     val pathValues: Set<String>,
 )
+
+/**
+ * Orders elements by their own content, so the manifest does not depend on the order in which the
+ * processor found them. That order follows the order of the source files, which can differ between
+ * two builds of the same sources, and entries are emitted and grouped in the order of this list.
+ */
+private fun List<DeepLinkAnnotatedElement>.sortedForManifest(): List<DeepLinkAnnotatedElement> =
+    sortedWith(
+        compareBy<DeepLinkAnnotatedElement>(
+            { it.activityClassFqn.orEmpty() },
+            { it.uriTemplate },
+            { it.actions.sorted().joinToString() },
+            { it.categories.sorted().joinToString() },
+            { it.intentFilterAttributes.sorted().joinToString() },
+        ),
+    )
