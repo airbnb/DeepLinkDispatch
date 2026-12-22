@@ -27,6 +27,7 @@ import java.util.Map;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.IsEqual.equalTo;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.robolectric.Shadows.shadowOf;
@@ -224,6 +225,58 @@ public class MainActivityTest {
     assertThat(launchedIntent.getAction(), equalTo(Intent.ACTION_VIEW));
     assertThat(launchedIntent.getStringExtra(DeepLink.URI),
       equalTo("dld://classDeepLink?foo=bar"));
+  }
+
+  @Test
+  public void testDecodedUriFragmentAndQueryParams() {
+    String uri = "dld://classDeepLink?foo=bar&deep_link_fragment=query#hello%20world";
+    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+        .putExtra(DeepLink.FRAGMENT, "source extra")
+        .putExtra("unrelated", "preserved");
+    DeepLinkActivity deepLinkActivity = Robolectric.buildActivity(DeepLinkActivity.class, intent)
+        .create().get();
+    Intent launchedIntent = shadowOf(deepLinkActivity).peekNextStartedActivityForResult().intent;
+
+    assertThat(launchedIntent.getComponent(),
+        equalTo(new ComponentName(deepLinkActivity, MainActivity.class)));
+    assertThat(launchedIntent.getStringExtra(DeepLink.FRAGMENT), equalTo("hello world"));
+    assertThat(launchedIntent.getStringExtra("foo"), equalTo("bar"));
+    assertThat(launchedIntent.getStringExtra("unrelated"), equalTo("preserved"));
+    assertThat(launchedIntent.getStringExtra(DeepLink.URI), equalTo(uri));
+  }
+
+  @Test
+  public void testUriWithoutFragmentDoesNotAddFragmentExtra() {
+    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("dld://classDeepLink"));
+    DeepLinkActivity deepLinkActivity = Robolectric.buildActivity(DeepLinkActivity.class, intent)
+        .create().get();
+    Intent launchedIntent = shadowOf(deepLinkActivity).peekNextStartedActivityForResult().intent;
+
+    assertFalse(launchedIntent.hasExtra(DeepLink.FRAGMENT));
+  }
+
+  @Test
+  public void testEmptyUriFragment() {
+    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("dld://classDeepLink#"));
+    DeepLinkActivity deepLinkActivity = Robolectric.buildActivity(DeepLinkActivity.class, intent)
+        .create().get();
+    Intent launchedIntent = shadowOf(deepLinkActivity).peekNextStartedActivityForResult().intent;
+
+    assertThat(launchedIntent.getStringExtra(DeepLink.FRAGMENT), equalTo(""));
+  }
+
+  @Test
+  public void testUriFragmentInMethodReturnedIntent() {
+    Intent intent = new Intent(Intent.ACTION_VIEW,
+        Uri.parse("dld://host/methodResult/intent/someValue#profile"));
+    DeepLinkActivity deepLinkActivity = Robolectric.buildActivity(DeepLinkActivity.class, intent)
+        .create().get();
+    Intent launchedIntent = shadowOf(deepLinkActivity).peekNextStartedActivityForResult().intent;
+
+    assertThat(launchedIntent.getComponent(),
+        equalTo(new ComponentName(deepLinkActivity, SecondActivity.class)));
+    assertThat(launchedIntent.getStringExtra(DeepLink.FRAGMENT), equalTo("profile"));
+    assertThat(launchedIntent.getStringExtra("parameter"), equalTo("someValue"));
   }
 
   @Test

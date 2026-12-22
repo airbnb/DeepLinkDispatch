@@ -393,7 +393,12 @@ open class BaseDeepLinkDelegate
                 )
 
             val intentBundle =
-                createIntentBundle(sourceIntent, originalIntentUri, queryAndPathParameters)
+                createIntentBundle(
+                    sourceIntent,
+                    originalIntentUri,
+                    queryAndPathParameters,
+                    deepLinkUri.fragment(),
+                )
             return try {
                 val intermediateDeepLinkResult =
                     processResultForType(
@@ -454,6 +459,7 @@ open class BaseDeepLinkDelegate
             sourceIntent: Intent,
             originalIntentUri: Uri,
             queryAndPathParameters: Map<String, String>,
+            fragment: String?,
         ): Bundle {
             val intentBundle: Bundle =
                 if (sourceIntent.extras != null) {
@@ -463,6 +469,7 @@ open class BaseDeepLinkDelegate
                 }
             queryAndPathParameters.forEach { (key, value) -> intentBundle.putString(key, value) }
             intentBundle.putString(DeepLink.URI, originalIntentUri.toString())
+            fragment?.let { intentBundle.putString(DeepLink.FRAGMENT, it) }
             return intentBundle
         }
 

@@ -306,6 +306,20 @@ public class MainActivity extends Activity {
 }
 ```
 
+### URI fragments
+
+The decoded URI fragment is available in the destination intent extras under `DeepLink.FRAGMENT`.
+For example, for `foo://example.com/deepLink#hello%20world`:
+
+```java
+String fragment = getIntent().getStringExtra(DeepLink.FRAGMENT); // "hello world"
+```
+
+A URI without a fragment adds no fragment extra; a URI ending in `#` has an empty fragment.
+When present, the URI fragment takes precedence over incoming extras or URL parameters with the
+same key, just like `DeepLink.URI`. Extras set by an intent-returning method retain their usual precedence.
+Fragments are available as metadata and do not participate in deep link matching.
+
 ### Configurable path segment placeholders
 
 Configurable path segment placeholders allow your to change configured elements of the URL path at runtime without changing the source of the library where the deeplink is defined. That way a library can be used in multiple apps that are still uniquely addressable via deeplinks. They are defined by encapsulating an id like this `<some_id>` and are only allowed as a path segment (between two slashes. `/`:
