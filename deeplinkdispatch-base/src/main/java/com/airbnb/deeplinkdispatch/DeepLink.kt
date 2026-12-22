@@ -52,6 +52,7 @@ annotation class DeepLink(
     companion object {
         const val IS_DEEP_LINK = "is_deep_link_flag"
         const val URI = "deep_link_uri"
+        const val FRAGMENT = "deep_link_fragment"
         const val REFERRER_URI = "android.intent.extra.REFERRER"
     }
 }
